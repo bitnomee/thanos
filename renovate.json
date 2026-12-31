@@ -2,5 +2,23 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update the image annotations in Chart.yaml",
+      "managerFilePatterns": ["/^charts/[^/]+/Chart\\.yaml$/"],
+      "matchStrings": ["\\simage: (?<depName>[^\\s:]+):(?<currentValue>[^\\s@]+)"],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Update appVersion in Chart.yaml to the Thanos image version, without the v prefix",
+      "managerFilePatterns": ["/^charts/thanos/Chart\\.yaml$/"],
+      "matchStrings": ["(?:^|\\n)appVersion: (?<currentValue>\\S+)"],
+      "depNameTemplate": "quay.io/thanos/thanos",
+      "datasourceTemplate": "docker",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
   ]
 }

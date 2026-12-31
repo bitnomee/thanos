@@ -166,6 +166,9 @@ spec:
             {{- end }}
             {{- if eq .Values.receive.mode "standalone" }}
             - --receive.hashrings-file=/var/lib/thanos-receive/hashrings.json
+            {{- if .Values.receive.hashringsAlgorithm }}
+            - --receive.hashrings-algorithm={{ .Values.receive.hashringsAlgorithm }}
+            {{- end }}
             - --receive.replication-protocol={{ .Values.receive.replicationProtocol }}
             - --receive.replication-factor={{ .Values.receive.replicationFactor }}
             {{- end }}

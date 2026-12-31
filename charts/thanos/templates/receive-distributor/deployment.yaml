@@ -117,6 +117,9 @@ spec:
             - --label={{ .Values.receiveDistributor.replicaLabel }}="$(NAME)"
             - --label=receive="true"
             - --receive.hashrings-file=/var/lib/thanos-receive/hashrings.json
+            {{- if .Values.receive.hashringsAlgorithm }}
+            - --receive.hashrings-algorithm={{ .Values.receive.hashringsAlgorithm }}
+            {{- end }}
             - --receive.replication-protocol={{ .Values.receiveDistributor.replicationProtocol }}
             - --receive.replication-factor={{ .Values.receiveDistributor.replicationFactor }}
             {{- if (include "thanos.httpConfigEnabled" .) }}

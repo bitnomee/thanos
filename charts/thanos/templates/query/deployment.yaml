@@ -30,13 +30,16 @@ spec:
     metadata:
       labels: {{- include "common.labels.standard" ( dict "customLabels" $podLabels "context" $ ) | nindent 8 }}
         app.kubernetes.io/component: query
-      {{- if or .Values.commonAnnotations .Values.query.podAnnotations (include "thanos.query.createSDConfigmap" .) }}
+      {{- if or .Values.commonAnnotations .Values.query.podAnnotations (include "thanos.query.createSDConfigmap" .) (not .Values.query.args) }}
       annotations:
         {{- if .Values.commonAnnotations }}
         {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 8 }}
         {{- end }}
         {{- if (include "thanos.query.createSDConfigmap" .) }}
         checksum/query-sd-configuration: {{ include "thanos.querySDConfigMap" . | sha256sum }}
+        {{- end }}
+        {{- if not .Values.query.args }}
+        checksum/query-endpoints-configuration: {{ include "thanos.query.endpointsConfig" . | sha256sum }}
         {{- end }}
         {{- if .Values.query.podAnnotations }}
         {{- include "common.tplvalues.render" (dict "value" .Values.query.podAnnotations "context" $) | nindent 8 }}
@@ -119,44 +122,7 @@ spec:
             {{- if or (include "thanos.query.createSDConfigmap" .) .Values.query.existingSDConfigmap }}
             - --store.sd-files=/conf/sd/servicediscovery.yml
             {{- end }}
-            {{- if and .Values.query.dnsDiscovery.enabled .Values.query.dnsDiscovery.sidecarsService .Values.query.dnsDiscovery.sidecarsNamespace }}
-            - --endpoint=dnssrv+_grpc._tcp.{{- include "common.tplvalues.render" ( dict "value" .Values.query.dnsDiscovery.sidecarsService "context" $) -}}.{{- include "common.tplvalues.render"  ( dict "value" .Values.query.dnsDiscovery.sidecarsNamespace "context" $) -}}.svc.{{ .Values.clusterDomain }}
-            {{- end }}
-            {{- if and .Values.storegateway.enabled .Values.storegateway.sharded.enabled }}
-            {{- $shards := int 0 }}
-            {{- $hashShards := int 1 }}
-            {{- $timeShards := int 1 }}
-            {{- if .Values.storegateway.sharded.hashPartitioning.shards }}
-            {{- $hashShards = int .Values.storegateway.sharded.hashPartitioning.shards }}
-            {{- end }}
-            {{- if not (empty .Values.storegateway.sharded.timePartitioning) }}
-            {{- $timeShards = len .Values.storegateway.sharded.timePartitioning }}
-            {{- end }}
-            {{- $shards = mul $hashShards $timeShards | int }}
-            {{- range $index, $_ := until $shards }}
-            {{- if $.Values.storegateway.useEndpointGroup }}
-            - --endpoint-group={{ include "common.names.fullname" $ }}-storegateway-{{ toString $index }}.{{ $.Release.Namespace }}.svc.{{ $.Values.clusterDomain }}:{{ $.Values.storegateway.service.ports.grpc }}
-            {{- else }}
-            - --endpoint=dnssrv+_grpc._tcp.{{ include "common.names.fullname" $ }}-storegateway-{{ toString $index }}.{{ $.Release.Namespace }}.svc.{{ $.Values.clusterDomain }}
-            {{- end }}
-            {{- end }}
-            {{- end }}
-            {{- if and .Values.storegateway.enabled .Values.query.dnsDiscovery.enabled (not .Values.storegateway.sharded.enabled ) }}
-            {{- if .Values.storegateway.useEndpointGroup }}
-            - --endpoint-group={{ include "thanos.storegateway.fullname" . }}{{ if .Values.storegateway.service.additionalHeadless }}-headless{{ end }}.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}:{{ .Values.storegateway.service.ports.grpc }}
-            {{- else }}
-            - --endpoint=dnssrv+_grpc._tcp.{{ include "thanos.storegateway.fullname" . }}{{ if .Values.storegateway.service.additionalHeadless }}-headless{{ end }}.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}
-            {{- end }}
-            {{- end }}
-            {{- if and .Values.ruler.enabled .Values.query.dnsDiscovery.enabled }}
-            - --endpoint=dnssrv+_grpc._tcp.{{ include "thanos.ruler.fullname" . }}{{ if .Values.ruler.service.additionalHeadless }}-headless{{ end }}.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}
-            {{- end }}
-            {{- if and .Values.receive.enabled .Values.query.dnsDiscovery.enabled }}
-            - --endpoint=dnssrv+_grpc._tcp.{{ include "thanos.receive.fullname" . }}{{ if (include "thanos.receive.headlessEnabled" .) }}-headless{{ end }}.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}
-            {{- end }}
-            {{- range .Values.query.stores }}
-            - --endpoint={{ . }}
-            {{- end }}
+            - --endpoint.sd-config-file=/conf/endpoints/endpoints.yml
             {{- if .Values.query.grpc.server.tls.enabled }}
             - --grpc-server-tls-cert=/certs/server/{{ include "common.secrets.key" (dict "existingSecret" .Values.query.grpc.server.tls.existingSecret "key" "tls-cert") }}
             - --grpc-server-tls-key=/certs/server/{{ include "common.secrets.key" (dict "existingSecret" .Values.query.grpc.server.tls.existingSecret "key" "tls-key") }}
@@ -164,16 +130,8 @@ spec:
             - --grpc-server-tls-client-ca=/certs/server/{{ include "common.secrets.key" (dict "existingSecret" .Values.query.grpc.server.tls.existingSecret "key" "ca-cert") }}
             {{- end }}
             {{- end }}
-            {{- if .Values.query.grpc.client.tls.enabled }}
-            - --grpc-client-tls-secure
-            - --grpc-client-tls-cert=/certs/client/{{ include "common.secrets.key" (dict "existingSecret" .Values.query.grpc.client.tls.existingSecret "key" "tls-cert") }}
-            - --grpc-client-tls-key=/certs/client/{{ include "common.secrets.key" (dict "existingSecret" .Values.query.grpc.client.tls.existingSecret "key" "tls-key") }}
-            - --grpc-client-tls-ca=/certs/client/{{ include "common.secrets.key" (dict "existingSecret" .Values.query.grpc.client.tls.existingSecret "key" "ca-cert") }}
-            {{- if .Values.query.grpc.client.tls.autoGenerated }}
-            - --grpc-client-tls-skip-verify
-            {{- end }}
-            {{- end }}
-            {{- if .Values.query.grpc.client.serverName }}
+            {{- /* With TLS enabled, the server name is part of default_client_config in the endpoints file */}}
+            {{- if and .Values.query.grpc.client.serverName (not .Values.query.grpc.client.tls.enabled) }}
             - --grpc-client-server-name={{ .Values.query.grpc.client.serverName }}
             {{- end }}
             - --alert.query-url={{- template "thanos.ruler.queryURL" .}}
@@ -265,6 +223,10 @@ spec:
             - name: sd-config
               mountPath: /conf/sd
             {{- end }}
+            {{- if not .Values.query.args }}
+            - name: endpoints-config
+              mountPath: /conf/endpoints
+            {{- end }}
             {{- if .Values.query.grpc.server.tls.enabled }}
             - name: grpc-server-tls
               mountPath: /certs/server
@@ -291,6 +253,11 @@ spec:
         - name: sd-config
           configMap:
             name: {{ include "thanos.query.SDConfigmapName" . }}
+        {{- end }}
+        {{- if not .Values.query.args }}
+        - name: endpoints-config
+          configMap:
+            name: {{ include "thanos.query.fullname" . }}-endpoints
         {{- end }}
         {{- if .Values.query.grpc.server.tls.enabled }}
         - name: grpc-server-tls
