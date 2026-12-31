@@ -4468,6 +4468,7 @@ receive:
     ##
     labelSelectorsOverride: {}
     ## @param receive.service.additionalHeadless Additional Headless service
+    ## NOTE: The headless service is always created when receive.mode is "dual-mode"
     ##
     additionalHeadless: false
     ## Headless service properties
