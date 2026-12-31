@@ -3,7 +3,7 @@ Copyright Broadcom, Inc. All Rights Reserved.
 SPDX-License-Identifier: APACHE-2.0
 */}}
 
-{{- if and (.Values.receive.enabled) (.Values.receive.service.additionalHeadless) -}}
+{{- if and (.Values.receive.enabled) (include "thanos.receive.headlessEnabled" .) -}}
 apiVersion: v1
 kind: Service
 metadata:

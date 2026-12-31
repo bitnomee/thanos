@@ -583,6 +583,17 @@ Usage:
 {{- printf "%s-receive-%d.%s-receive-headless.%s.svc.%s" (include "common.names.fullname" .root ) .extra (include "common.names.fullname" .root ) .root.Release.Namespace .root.Values.clusterDomain -}}
 {{- end -}}
 
+{{/*
+Return true if the Thanos Receive headless service is required.
+In dual-mode, the regular Receive service selects the distributor pods, so the headless
+service is the only way to reach the ingesting Receive pods.
+*/}}
+{{- define "thanos.receive.headlessEnabled" -}}
+{{- if or .Values.receive.service.additionalHeadless (eq .Values.receive.mode "dual-mode") -}}
+    {{- true -}}
+{{- end -}}
+{{- end -}}
+
 {{/* Returns a proper configuration when no config is specified
 Usage:
 {{ include "thanos.receive.config" . }}
@@ -593,7 +604,7 @@ Usage:
 {{- $endpoints_list := list -}}
 {{- $grpc_port := int .Values.receive.containerPorts.grpc -}}
 {{- $capnproto_port := int .Values.receive.containerPorts.capnproto -}}
-{{- if .Values.receive.service.additionalHeadless -}}
+{{- if (include "thanos.receive.headlessEnabled" .) -}}
 {{- $count := int .Values.receive.replicaCount -}}
 {{- $root := . -}}
 {{- range $i := until $count -}}
