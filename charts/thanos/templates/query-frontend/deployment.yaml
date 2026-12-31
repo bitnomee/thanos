@@ -112,6 +112,10 @@ spec:
             {{- if or .Values.queryFrontend.config .Values.queryFrontend.existingConfigmap }}
             - --query-range.response-cache-config-file=/conf/cache/config.yml
             {{- end }}
+            {{- if .Values.queryFrontend.downstreamTripperConfig }}
+            - |-
+              --query-frontend.downstream-tripper-config={{- include "common.tplvalues.render" (dict "value" .Values.queryFrontend.downstreamTripperConfig "context" $) | nindent 14 }}
+            {{- end }}
             {{- if .Values.queryFrontend.extraFlags }}
             {{- include "common.tplvalues.render" (dict "value" .Values.queryFrontend.extraFlags "context" $) | nindent 12 }}
             {{- end }}
